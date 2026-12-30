@@ -1,4 +1,3 @@
-# NOVA-NETWORK-ENGINEERING-ACADEMY
 <div align="center">
 
 # 🌐 NOVA Network Engineering Academy
