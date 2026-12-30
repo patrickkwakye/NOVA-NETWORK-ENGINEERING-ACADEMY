@@ -1,0 +1,142 @@
+# === BUILD SCRIPT START ===
+$ErrorActionPreference = 'Stop'
+
+# 1. Fix README.md git clone URL
+$repoUrl = "{0}://{1}/{2}/{3}.git" -f "https", "github.com", "patrickkwakye", "NOVA-NETWORK-ENGINEERING-ACADEMY"
+if (Test-Path .\README.md) {
+  (Get-Content .\README.md) -replace 'git clone https://github\.com cd NOVA-NETWORK-ENGINEERING-ACADEMY', "git clone $repoUrl`n   cd NOVA-NETWORK-ENGINEERING-ACADEMY" | Set-Content .\README.md -Encoding UTF8
+}
+
+# 2. Populate 08-ENTERPRISE-SCENARIOS Runbooks
+$scenarios = @{
+  "08-ENTERPRISE-SCENARIOS\SCENARIO-03-CLOUD-FIRST-SME\README.md" = @"
+# Scenario 03: 45-User Cloud-First SME (No Active Directory)
+
+## 1. Concept & Requirements
+- **Headcount:** 45 users (macOS & Windows laptops) on a single floor.
+- **Identity & Apps:** Google Workspace / Microsoft 365 (zero on-premises Windows Servers or Active Directory).
+- **Goals:** Cloud RADIUS Wi-Fi authentication, isolated VLANs for printers/IoT and guests, and serverless cloud printing.
+
+## 2. Logical Architecture & VLAN Plan
+
+| VLAN | Name | Subnet | Gateway | Security Policy |
+| :--- | :--- | :--- | :--- | :--- |
+| **10** | Staff_LAN_WiFi | `192.168.10.0/24` | `192.168.10.1` | WPA3-Enterprise via Cloud RADIUS (JumpCloud/Entra) |
+| **20** | Printers_IoT | `192.168.20.0/24` | `192.168.20.1` | Inbound TCP 631/9100 from VLAN 10; mDNS enabled; No LAN pivot |
+| **30** | Guest_WiFi | `192.168.30.0/24` | `192.168.30.1` | Client isolation; RFC1918 blocked; 25 Mbps cap |
+
+## 3. Bill of Materials (BoM)
+- **Gateway/NGFW (1x):** Ubiquiti Dream Machine Pro Max or Cisco Meraki MX68
+- **PoE+ Switching (2x):** UniFi Pro Max 48 PoE or Meraki MS130-48P (10G SFP+ DAC interconnect)
+- **Wireless APs (4x):** UniFi U7 Pro or Meraki MR44
+- **Cloud Print:** Microsoft Universal Print / Printix + IPPS (`TCP 631`)
+"@
+
+  "08-ENTERPRISE-SCENARIOS\SCENARIO-05-ENTERPRISE-HQ\README.md" = @"
+# Scenario 05: 500-User Enterprise HQ (Multi-Department)
+
+## 1. Concept & Requirements
+- **Scale:** 500 users across 3 floors (Executive, Finance, HR, Engineering, Sales, Guest).
+- **Architecture:** Two-Tier Collapsed Core with Active/Passive HA Edge Firewalls, StackWise Core, and Active Directory / NPS RADIUS.
+
+## 2. IP Addressing & VLAN Segmentation (`10.10.0.0/16`)
+
+| VLAN | Department | Subnet | Gateway (HSRP) | Policy |
+| :--- | :--- | :--- | :--- | :--- |
+| **10** | Network_Mgmt | `10.10.10.0/24` | `10.10.10.1` | SSH/SNMPv3 from IT Jump Host only |
+| **20** | Finance_HR | `10.10.20.0/23` | `10.10.20.1` | Extended ACL blocks lateral traffic from VLAN 40 |
+| **30** | Engineering_IT | `10.10.30.0/23` | `10.10.30.1` | Access to Dev/Server VLAN 60 |
+| **40** | Sales_General | `10.10.40.0/22` | `10.10.40.1` | Standard corporate internet & AD access |
+| **50** | Voice_VoIP | `10.10.50.0/23` | `10.10.50.1` | QoS Expedited Forwarding (DSCP EF) |
+| **60** | Servers_AD | `10.10.60.0/24` | `10.10.60.1` | Domain Controllers, DHCP, DNS, Print Server |
+| **99** | Guest_WiFi | `10.10.99.0/22` | `10.10.99.1` | Direct NAT to WAN; RFC1918 denied |
+
+## 3. Core Cisco IOS-XE Snippet
+\`\`\`ios
+ip routing
+interface Vlan20
+ ip address 10.10.20.1 255.255.254.0
+ ip helper-address 10.10.60.10
+!
+interface range TenGigabitEthernet1/1/1 - 2
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,40,50,99
+ channel-group 1 mode active
+\`\`\`
+"@
+
+  "08-ENTERPRISE-SCENARIOS\SCENARIO-06-MULTI-BRANCH\README.md" = @"
+# Scenario 06: Regional Branch Offices (SD-WAN & Hub-and-Spoke)
+
+## 1. Concept & Architecture
+- **Scale:** 30–50 users per branch with Dual-ISP failover (Primary Fiber + 5G/LTE backup).
+- **Hardware:** Cisco Catalyst 8200 / FortiGate 60F SD-WAN Edge, Catalyst 9200L-48P, 3x Catalyst 9115AXI APs (FlexConnect).
+- **Point-to-Point WAN:** Encrypted IPsec/GRE tunnels over Dual-ISP to HQ (`10.20.0.0/22` Branch 1, `10.30.0.0/22` Branch 2) with Direct Internet Access (DIA) breakout for Microsoft 365 and Zoom.
+"@
+
+  "08-ENTERPRISE-SCENARIOS\SCENARIO-07-CAMPUS\README.md" = @"
+# Scenario 07: Multi-Building Campus (Three-Tier Routed Access)
+
+## 1. Concept & Architecture
+- **Scale:** 4 buildings within a 1.5 km radius supporting 2,500+ users.
+- **Hardware:** Dual Catalyst 9500-48Y4C Core, Building Distribution Catalyst 9300-48S, Access Catalyst 9200-48P.
+- **Point-to-Point Links:** Underground armored OS2 Single-Mode Fiber ring using `/31` Layer 3 routed links running **OSPF Area 0 + BFD (<50ms failover)** to eliminate inter-building Spanning Tree loops, backed by 60GHz rooftop wireless bridges.
+"@
+
+  "08-ENTERPRISE-SCENARIOS\SCENARIO-08-HEALTHCARE\README.md" = @"
+# Scenario 08: 150-Bed Regional Hospital (High Availability & IoMT VRF)
+
+## 1. Concept & Architecture
+- **Uptime & Power:** 99.999% availability with Dual Catalyst 9500 Cores connected to A/B hospital backup generator grids.
+- **VRF Micro-Segmentation:**
+  - `VRF_CLINICAL`: EHR workstations, nurse stations, doctor tablets.
+  - `VRF_IOMT`: MRI, CT scanners, infusion pumps (isolated from internet; restricted to HL7/PACS ports).
+  - `VRF_FACILITIES`: HVAC, badge readers, nurse call systems (60W UPOE).
+- **Wireless Roaming:** Catalyst 9130AXI APs spaced every 35–40 ft (`-65 dBm` overlap) with **802.11r/k/v** fast transition.
+"@
+}
+
+foreach ($path in $scenarios.Keys) {
+  Set-Content -Path $path -Value $scenarios[$path] -Encoding UTF8
+}
+
+# 3. Populate 06-CABLE-TERMINATION-LABS & 13-ASSESSMENT-ENGINE\PBQ
+Set-Content -Path "06-CABLE-TERMINATION-LABS\README.md" -Encoding UTF8 -Value @"
+# Physical Layer & Structured Cabling Termination Labs
+
+## Lab 1: TIA-568B Straight-Through & Patch Panel Punch-Down
+- **Pinout (TIA-568B):** 1: White/Orange | 2: Orange | 3: White/Green | 4: Blue | 5: White/Blue | 6: Green | 7: White/Brown | 8: Brown.
+- **Rack Discipline:** Mount 1U Cat6A Patch Panels directly above/below 48-port access switches (`U19` Patch Panel -> `U18` Switch) to utilize 6-inch or 1-foot slim patch cords.
+
+## Lab 2: Fiber Optic Transceiver & Polarity Verification
+- **OM4 Multimode (Aqua):** 850nm SR optics (`SFP-10G-SR`), max 400m inside MDF-to-IDF risers.
+- **OS2 Single-Mode (Yellow):** 1310nm LR optics (`SFP-10G-LR`), max 10km for inter-building campus runs.
+- **Polarity Check:** Always verify Tx-to-Rx crossover on duplex LC connectors if link LED stays dark.
+"@
+
+Set-Content -Path "13-ASSESSMENT-ENGINE\PBQ\README.md" -Encoding UTF8 -Value @"
+# Performance-Based Questions (PBQ) Lab Bank
+
+## PBQ-01: Enterprise MDF Uplink & VLAN Isolation Outage
+- **Symptom:** Finance users on `SW-ACCESS-01` (`Gi1/0/2`) receive a `10.10.99.x` Guest IP and cannot reach `10.10.60.10`.
+- **Root Cause:** Port `Gi1/0/2` was assigned to `VLAN 99` instead of `VLAN 20`, and trunk `Te1/1/1` was administratively shut down.
+- **Resolution Commands:**
+  \`\`\`ios
+  enable
+  configure terminal
+  interface Gi1/0/2
+   switchport access vlan 20
+  interface Te1/1/1
+   no shutdown
+  end
+  copy running-config startup-config
+  \`\`\`
+
+## PBQ-02: Dual-PSU Rack Power Redundancy Audit
+- **Symptom:** A firmware reboot on `PDU-A` takes down `SW-CORE-02`.
+- **Root Cause:** Both `PSU-A` and `PSU-B` on `SW-CORE-02` were plugged into `PDU-A`.
+- **Resolution:** Move `PSU-B` IEC C14 cord to `PDU-B` (backed by `APC-UPS-B`).
+"@
+
+Write-Host "✅ Scenarios, Cabling Labs, PBQs, and README URL updated!" -ForegroundColor Green
+# === BUILD SCRIPT END ===
