@@ -1,0 +1,11 @@
+# MEMORY: approved project context
+- 36-week programme.
+- 540 study hours (an average of 15 hours a week).
+- Ten enterprise scenarios.
+- Five vendor tracks: Cisco, Ubiquiti UniFi, TP-Link Omada, Grandstream GWN, Ruijie Reyee.
+- Browser-based network simulator.
+- Structured cabling labs.
+- Four printer categories (names to be confirmed).
+- 45-user cloud-first SME printer scenario.
+- CompTIA Network+ (N10-009) and Cisco CCNA (200-301).
+- Practical troubleshooting and student portfolio requirements.
