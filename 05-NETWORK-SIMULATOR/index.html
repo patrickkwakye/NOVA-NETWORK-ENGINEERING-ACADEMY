@@ -1,0 +1,441 @@
+html
+<!-- === SIMULATOR HTML START === -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOVA 42U Enterprise Rack, Power & Cisco IOS CLI Simulator v3.0</title>
+  <script src="https://tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    .rack-slot-hover { background-color: rgba(56, 189, 248, 0.25) !important; border-color: #38bdf8 !important; }
+    .port-selected { outline: 2px solid #facc15; outline-offset: 1px; transform: scale(1.18); z-index: 30; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .led-active { animation: blink 1.8s infinite; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded bg-sky-600 flex items-center justify-center font-bold text-white shadow">42U</div>
+      <div>
+        <h1 class="text-xs font-bold tracking-wide text-slate-100">NOVA RACK &amp; CLI SIMULATOR <span class="text-sky-400">v3.0</span></h1>
+        <p class="text-[10px] text-slate-400">Front/Rear Rack • A/B Power • Multi-Scenario • CSV Runbook Export</p>
+      </div>
+    </div>
+
+    <!-- Front / Rear Toggle -->
+    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800">
+      <button onclick="setRackView('front')" id="view-front-btn" class="px-2.5 py-1 rounded text-xs font-bold bg-sky-600 text-white">Front (Data)</button>
+      <button onclick="setRackView('rear')" id="view-rear-btn" class="px-2.5 py-1 rounded text-xs font-bold text-slate-400 hover:text-white">Rear (Power)</button>
+    </div>
+
+    <!-- Cable Selector -->
+    <div class="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">
+      <button onclick="setCableType('cat6a')" id="btn-cat6a" class="cable-btn px-2 py-1 rounded text-xs font-medium bg-blue-600 text-white ring-2 ring-blue-400">Cat6A</button>
+      <button onclick="setCableType('om4')" id="btn-om4" class="cable-btn px-2 py-1 rounded text-xs font-medium bg-slate-800 text-cyan-300">OM4</button>
+      <button onclick="setCableType('dac')" id="btn-dac" class="cable-btn px-2 py-1 rounded text-xs font-medium bg-slate-800 text-amber-300">DAC</button>
+      <button onclick="setCableType('pwr_a')" id="btn-pwr_a" class="cable-btn hidden px-2 py-1 rounded text-xs font-medium bg-rose-700 text-white">PDU-A</button>
+      <button onclick="setCableType('pwr_b')" id="btn-pwr_b" class="cable-btn hidden px-2 py-1 rounded text-xs font-medium bg-yellow-600 text-white">PDU-B</button>
+      <button onclick="clearSelectedPort()" class="px-1.5 py-1 rounded text-xs bg-slate-800 text-slate-400 hover:text-white">Esc</button>
+    </div>
+
+    <!-- Presets & Actions -->
+    <div class="flex items-center gap-1.5">
+      <select id="preset-select" onchange="loadSelectedPreset()" class="bg-slate-800 text-sky-300 border border-slate-700 rounded px-2 py-1.5 text-xs font-medium">
+        <option value="">-- Load Scenario Preset --</option>
+        <option value="enterprise">1. 500-User Enterprise HQ (MDF)</option>
+        <option value="sme">2. 45-User Cloud SME (No AD)</option>
+        <option value="campus">3. Multi-Building Campus Core</option>
+        <option value="hospital">4. 150-Bed Hospital (IoMT VRF)</option>
+      </select>
+      <button onclick="validateRackBuild()" class="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Audit</button>
+      <button onclick="injectPBQFault()" class="px-2.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">PBQ Fault</button>
+      <button onclick="exportRunbookCSV()" class="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">Export CSV</button>
+      <button onclick="resetAll()" class="px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 border border-slate-700">Clear</button>
+    </div>
+  </header>
+
+  <!-- Status Banner -->
+  <div class="bg-slate-900/90 border-b border-slate-800 px-4 py-1 text-xs flex items-center justify-between text-slate-300 shrink-0">
+    <span id="status-text">Ready: Select a Scenario Preset or drag hardware into U1–U42.</span>
+    <span id="power-stats" class="font-mono text-sky-400">Load: 0W / Cap: 0W | Data: 0 | Power: 0</span>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex overflow-hidden">
+    <!-- Left Inventory -->
+    <aside class="w-68 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-10">
+      <div class="p-2.5 border-b border-slate-800">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Hardware Inventory</h2>
+      </div>
+      <div id="inventory-list" class="p-2 space-y-2 overflow-y-auto flex-1"></div>
+      <div class="p-2.5 border-t border-slate-800 bg-slate-950/70 h-44 flex flex-col">
+        <h3 id="matrix-title" class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Active Patch Matrix</h3>
+        <div id="cable-list" class="space-y-1 overflow-y-auto text-[11px] font-mono flex-1 text-slate-300"></div>
+      </div>
+    </aside>
+
+    <!-- Center 42U Rack -->
+    <main id="rack-viewport" class="flex-1 overflow-y-auto bg-slate-950 p-4 flex justify-center relative">
+      <div id="rack-wrapper" class="relative w-[750px] shrink-0 my-auto">
+        <svg id="cable-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+        <div class="bg-slate-900 border-4 border-slate-700 rounded-t-lg shadow-2xl overflow-hidden">
+          <div class="bg-slate-800 px-4 py-1.5 flex justify-between items-center border-b border-slate-700 text-[11px] font-mono text-slate-300">
+            <span>NOVA-MDF-01 (19" EIA-310-D)</span>
+            <span id="rack-view-label" class="text-sky-400 font-bold">FRONT ELEVATION — DATA &amp; UPLINKS</span>
+          </div>
+          <div class="flex">
+            <div id="pdu-left-rail" class="hidden w-14 bg-zinc-900 border-r border-slate-700 flex-col items-center py-2 justify-between shrink-0">
+              <div class="text-[9px] font-mono font-bold text-rose-400 text-center">PDU-A<br/>(UPS 1)</div>
+              <div id="pdu-a-outlets" class="flex flex-col gap-1.5 my-2"></div>
+            </div>
+            <div id="rack-grid" class="flex-1 divide-y divide-slate-800/80 bg-slate-950"></div>
+            <div id="pdu-right-rail" class="hidden w-14 bg-zinc-900 border-l border-slate-700 flex-col items-center py-2 justify-between shrink-0">
+              <div class="text-[9px] font-mono font-bold text-yellow-400 text-center">PDU-B<br/>(UPS 2)</div>
+              <div id="pdu-b-outlets" class="flex flex-col gap-1.5 my-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right CLI & Ticket Inspector -->
+    <section class="w-[450px] bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 z-10">
+      <div class="p-3 border-b border-slate-800 bg-slate-950/80 max-h-48 overflow-y-auto">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Lab Inspector &amp; PBQ Ticket</span>
+          <span id="fault-badge" class="hidden px-2 py-0.5 text-[10px] font-bold rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">ACTIVE FAULT</span>
+        </div>
+        <div id="feedback-content" class="text-xs text-slate-300 space-y-1">
+          <p>Select any of the 4 enterprise presets above, patch ports, audit A/B power, or click <strong>Export CSV</strong> to download your wiring runbook.</p>
+        </div>
+      </div>
+      <div class="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+        <span id="cli-device-title" class="text-xs font-mono font-bold text-emerald-400">No Device Selected</span>
+        <button onclick="document.getElementById('cli-output').innerHTML=''" class="text-[11px] text-slate-400 hover:text-white">Clear</button>
+      </div>
+      <div id="cli-output" onclick="document.getElementById('cli-input').focus()" class="flex-1 bg-black p-3 font-mono text-xs text-emerald-400 overflow-y-auto space-y-1 cursor-text">
+        <div class="text-slate-500">NOVA IOS-XE Console v3.0 — Click [>_ CLI] on any switch or firewall.</div>
+      </div>
+      <form onsubmit="handleCLISubmit(event)" class="bg-black border-t border-slate-800 px-3 py-2 flex items-center gap-1.5 font-mono text-xs">
+        <span id="cli-prompt" class="text-emerald-400 font-bold shrink-0">Console&gt;</span>
+        <input id="cli-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type ? for commands..." class="bg-transparent text-emerald-300 focus:outline-none flex-1" disabled />
+      </form>
+    </section>
+  </div>
+
+<script>
+const CATALOG = [
+  { type: 'ups', name: 'Smart-UPS 3000VA RM (2U)', shortName: 'APC-UPS', uHeight: 2, watts: -2700, hasCLI: false, dualPSU: false, color: 'bg-zinc-800 border-zinc-600', ports: [] },
+  { type: 'patch', name: '24-Port Cat6A Patch Panel', shortName: 'PP-CAT6A', uHeight: 1, watts: 0, hasCLI: false, dualPSU: false, color: 'bg-slate-800 border-slate-600', ports: Array.from({ length: 12 }, (_, i) => ({ id: `P${i + 1}`, label: `${i + 1}`, media: 'cat6a' })) },
+Use code with caution.
+{ type: 'access_sw', name: 'Cisco Catalyst 9200L PoE+', shortName: 'SW-ACCESS', uHeight: 1, watts: 370, hasCLI: true, dualPSU: true, color: 'bg-sky-950 border-sky-700', ports: [...Array.from({ length: 10 }, (, i) => ({ id: Gi1/0/${i + 1}, label: ${i + 1}, media: 'cat6a' })), { id: 'Te1/1/1', label: 'SFP1', media: 'fiber_or_dac' }, { id: 'Te1/1/2', label: 'SFP2', media: 'fiber_or_dac' }] },
+{ type: 'core_sw', name: 'Cisco Catalyst 9500/9300 Core', shortName: 'SW-CORE', uHeight: 1, watts: 440, hasCLI: true, dualPSU: true, color: 'bg-indigo-950 border-indigo-600', ports: [...Array.from({ length: 6 }, (, i) => ({ id: Gi1/0/${i + 1}, label: ${i + 1}, media: 'cat6a' })), ...Array.from({ length: 6 }, (, i) => ({ id: Te1/0/${i + 1}, label: S${i + 1}, media: 'fiber_or_dac' }))] },
+{ type: 'firewall', name: 'Cisco Firepower 1140 NGFW', shortName: 'FW-EDGE', uHeight: 1, watts: 150, hasCLI: true, dualPSU: true, color: 'bg-rose-950 border-rose-700', ports: [{ id: 'Eth1/1', label: 'WAN1', media: 'cat6a' }, { id: 'Eth1/2', label: 'WAN2', media: 'cat6a' }, { id: 'Eth1/3', label: 'LAN1', media: 'fiber_or_dac' }, { id: 'Eth1/4', label: 'LAN2', media: 'fiber_or_dac' }] },
+{ type: 'fiber_pp', name: '1U OS2/OM4 Fiber LIU', shortName: 'FIBER-LIU', uHeight: 1, watts: 0, hasCLI: false, dualPSU: false, color: 'bg-cyan-950 border-cyan-700', ports: Array.from({ length: 8 }, (, i) => ({ id: LC-${i + 1}, label: LC${i + 1}, media: 'fiber_or_dac' })) }
+];
+const TOTAL_U = 42;
+let rackView = 'front', mountedDevices = [], dataCables = [], powerCables = [];
+let selectedCableType = 'cat6a', pendingPort = null, activeCLIInstanceId = null;
+let cliMode = 'user', cliActiveIf = null, activeFault = null, instanceCounter = 1;
+function init() {
+document.getElementById('inventory-list').innerHTML = CATALOG.map(item => <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${item.type}')" class="p-2 rounded bg-slate-800 hover:bg-slate-750 border border-slate-700 cursor-grab flex justify-between items-center"> <div> <div class="text-xs font-semibold text-white">${item.name}</div> <div class="text-[10px] text-slate-400">${item.uHeight}U • ${item.watts < 0 ?Supplies ${Math.abs(item.watts)}W:Draw: ${item.watts}W}</div> </div> <span class="text-slate-500">⋮⋮</span> </div>).join('');
+renderPDUOutlets();
+renderRack();
+window.addEventListener('resize', drawCables);
+document.getElementById('rack-viewport').addEventListener('scroll', drawCables);
+}
+function renderPDUOutlets() {
+const bank = (pduId, ring) => Array.from({ length: 12 }, (_, i) => {
+const idx = i + 1;
+const used = powerCables.some(p => p.pduId === pduId && p.outletIdx === idx);
+return <button id="pdu-${pduId}-${idx}" onclick="handlePDUClick('${pduId}',${idx})" class="w-7 h-5 rounded border ${used ? 'bg-emerald-900 border-emerald-400 text-emerald-200' : bg-black ${ring} text-slate-400} text-[9px] font-mono">#${idx}</button>;
+}).join('');
+document.getElementById('pdu-a-outlets').innerHTML = bank('PDU-A', 'border-rose-500/60');
+document.getElementById('pdu-b-outlets').innerHTML = bank('PDU-B', 'border-yellow-500/60');
+}
+function setRackView(v) {
+rackView = v; pendingPort = null;
+document.getElementById('view-front-btn').className = v === 'front' ? 'px-2.5 py-1 rounded text-xs font-bold bg-sky-600 text-white' : 'px-2.5 py-1 rounded text-xs font-bold text-slate-400';
+document.getElementById('view-rear-btn').className = v === 'rear' ? 'px-2.5 py-1 rounded text-xs font-bold bg-amber-600 text-white' : 'px-2.5 py-1 rounded text-xs font-bold text-slate-400';
+['pdu-left-rail', 'pdu-right-rail'].forEach(id => {
+const el = document.getElementById(id);
+el.classList.toggle('hidden', v === 'front');
+el.classList.toggle('flex', v === 'rear');
+});
+['btn-cat6a', 'btn-om4', 'btn-dac'].forEach(id => document.getElementById(id).classList.toggle('hidden', v === 'rear'));
+['btn-pwr_a', 'btn-pwr_b'].forEach(id => document.getElementById(id).classList.toggle('hidden', v === 'front'));
+document.getElementById('rack-view-label').textContent = v === 'front' ? 'FRONT ELEVATION — DATA & UPLINKS' : 'REAR ELEVATION — DUAL A/B POWER';
+setCableType(v === 'front' ? 'cat6a' : 'pwr_a');
+renderPDUOutlets(); renderRack(); renderCableList();
+}
+function handleDrop(e, u) {
+e.preventDefault(); e.currentTarget.classList.remove('rack-slot-hover');
+const type = e.dataTransfer.getData('text/plain');
+if (type) mountDevice(type, u);
+}
+function mountDevice(catalogType, startU, customHostname = null) {
+const spec = CATALOG.find(c => c.type === catalogType);
+if (!spec || startU < 1 || startU + spec.uHeight - 1 > TOTAL_U) return null;
+for (let u = startU; u < startU + spec.uHeight; u++) if (getDeviceAtU(u)) return null;
+const instanceId = dev-${instanceCounter++};
+const hostname = customHostname || ${spec.shortName}-0${mountedDevices.filter(d => d.catalogType === catalogType).length + 1};
+const interfaces = {};
+spec.ports.forEach(p => interfaces[p.id] = { adminUp: true, vlan: p.id.startsWith('Te') || p.id.startsWith('Eth') ? 'trunk' : '10', ip: 'unassigned' });
+const dev = { instanceId, catalogType, hostname, startU, uHeight: spec.uHeight, interfaces };
+mountedDevices.push(dev);
+renderRack(); updateStats();
+return dev;
+}
+function removeDevice(id) {
+dataCables = dataCables.filter(c => c.fromInst !== id && c.toInst !== id);
+powerCables = powerCables.filter(p => p.devInst !== id);
+mountedDevices = mountedDevices.filter(d => d.instanceId !== id);
+renderPDUOutlets(); renderRack(); renderCableList(); updateStats();
+}
+function getDeviceAtU(u) { return mountedDevices.find(d => u >= d.startU && u < d.startU + d.uHeight); }
+function renderRack() {
+let html = '';
+for (let u = TOTAL_U; u >= 1; u--) {
+const dev = getDeviceAtU(u);
+if (dev && u !== dev.startU + dev.uHeight - 1) continue;
+if (!dev) {
+html += <div ondragover="event.preventDefault();this.classList.add('rack-slot-hover')" ondragleave="this.classList.remove('rack-slot-hover')" ondrop="handleDrop(event,${u})" class="h-8 flex items-center bg-slate-950 hover:bg-slate-900"> <div class="w-9 text-center font-mono text-[10px] text-slate-600 border-r border-slate-800 h-full flex items-center justify-center">U${u}</div> <div class="flex-1 text-center text-[10px] text-slate-800 font-mono">--- Empty 1U Rail Slot ---</div> <div class="w-9 text-center font-mono text-[10px] text-slate-600 border-l border-slate-800 h-full flex items-center justify-center">U${u}</div> </div>;
+continue;
+}
+const spec = CATALOG.find(c => c.type === dev.catalogType);
+const hClass = dev.uHeight === 2 ? 'h-16' : 'h-9';
+const uLbl = dev.uHeight === 2 ? U${dev.startU + 1}-${dev.startU} : U${dev.startU};
+if (rackView === 'front') {
+const portsHtml = spec.ports.map(p => {
+const conn = dataCables.some(c => (c.fromInst === dev.instanceId && c.fromPort === p.id) || (c.toInst === dev.instanceId && c.toPort === p.id));
+const up = conn && dev.interfaces[p.id]?.adminUp;
+const sel = pendingPort && pendingPort.instanceId === dev.instanceId && pendingPort.portId === p.id;
+return <div class="flex flex-col items-center"> <span class="w-1.5 h-1.5 rounded-full mb-0.5 ${!conn ? 'bg-slate-700' : up ? 'bg-emerald-400 led-active' : 'bg-amber-500'}"></span> <button id="port-${dev.instanceId}-${p.id.replace(/\//g, '-')}" onclick="handlePortClick('${dev.instanceId}','${p.id}')" class="w-5 h-4 ${p.media === 'fiber_or_dac' ? 'rounded-sm border-cyan-500/70' : 'rounded-t-sm border-slate-500'} border bg-slate-950 ${sel ? 'port-selected' : ''} text-[8px] font-mono text-slate-300">${p.label}</button> </div>;
+}).join('');
+html += <div class="${hClass} flex items-center ${spec.color} border-y border-slate-700/80"> <div class="w-9 text-center font-mono text-[10px] font-bold text-slate-300 border-r border-slate-700 h-full flex items-center justify-center bg-slate-900/60">${uLbl}</div> <div class="flex-1 px-2 flex items-center justify-between gap-2 overflow-hidden"> <div class="min-w-[115px]"><div class="text-[11px] font-bold font-mono text-white truncate">${dev.hostname}</div><div class="text-[9px] text-slate-300/80 truncate">${spec.name}</div></div> <div class="flex items-center gap-1 flex-wrap justify-center">${portsHtml}</div> <div class="flex items-center gap-1 shrink-0"> ${spec.hasCLI ? >_ CLI : ''} <button onclick="removeDevice('${dev.instanceId}')" class="px-1.5 py-0.5 rounded bg-black/40 hover:bg-rose-600 text-[10px]">×</button> </div> </div> <div class="w-9 text-center font-mono text-[10px] font-bold text-slate-300 border-l border-slate-700 h-full flex items-center justify-center bg-slate-900/60">${uLbl}</div> </div>;
+} else {
+const pA = powerCables.find(p => p.devInst === dev.instanceId && p.psuId === 'PSU-A');
+const pB = powerCables.find(p => p.devInst === dev.instanceId && p.psuId === 'PSU-B');
+html += <div class="${hClass} flex items-center bg-zinc-900 border-y border-slate-700"> <div class="w-9 text-center font-mono text-[10px] text-slate-400 border-r border-slate-700 h-full flex items-center justify-center">${uLbl}</div> <div class="flex-1 px-3 flex items-center justify-between"> ${spec.dualPSU ? PSU-A: '<span class="text-[10px] text-slate-500">UPS</span>'} <span class="text-[11px] font-mono font-bold text-slate-200">${dev.hostname} (REAR)</span> ${spec.dualPSU ?PSU-B : '<span class="text-[10px] text-slate-500">A/B Feed</span>'} </div> <div class="w-9 text-center font-mono text-[10px] text-slate-400 border-l border-slate-700 h-full flex items-center justify-center">${uLbl}</div> </div>;
+}
+}
+document.getElementById('rack-grid').innerHTML = html;
+requestAnimationFrame(drawCables);
+}
+function setCableType(t) {
+selectedCableType = t;
+document.querySelectorAll('.cable-btn').forEach(b => b.classList.remove('ring-2', 'ring-blue-400', 'ring-cyan-400', 'ring-amber-400', 'ring-rose-400', 'ring-yellow-300'));
+const rings = { cat6a: 'ring-blue-400', om4: 'ring-cyan-400', dac: 'ring-amber-400', pwr_a: 'ring-rose-400', pwr_b: 'ring-yellow-300' };
+document.getElementById(btn-${t})?.classList.add('ring-2', rings[t]);
+}
+function clearSelectedPort() { pendingPort = null; renderRack(); }
+function handlePortClick(instanceId, portId) {
+const dev = mountedDevices.find(d => d.instanceId === instanceId);
+const portSpec = CATALOG.find(c => c.type === dev.catalogType).ports.find(p => p.id === portId);
+if (dataCables.some(c => (c.fromInst === instanceId && c.fromPort === portId) || (c.toInst === instanceId && c.toPort === portId))) return;
+if (selectedCableType === 'cat6a' && portSpec.media !== 'cat6a') return;
+if ((selectedCableType === 'om4' || selectedCableType === 'dac') && portSpec.media !== 'fiber_or_dac') return;
+if (!pendingPort) { pendingPort = { instanceId, portId }; renderRack(); return; }
+if (pendingPort.instanceId === instanceId && pendingPort.portId === portId) { pendingPort = null; renderRack(); return; }
+dataCables.push({ id: dc-${Date.now()}, fromInst: pendingPort.instanceId, fromPort: pendingPort.portId, toInst: instanceId, toPort: portId, type: selectedCableType });
+pendingPort = null; renderRack(); renderCableList(); updateStats();
+}
+function handlePSUClick(devInst, psuId) {
+if (!powerCables.some(p => p.devInst === devInst && p.psuId === psuId)) { pendingPort = { devInst, psuId }; renderRack(); }
+}
+function handlePDUClick(pduId, outletIdx) {
+if (!pendingPort?.psuId || powerCables.some(p => p.pduId === pduId && p.outletIdx === outletIdx)) return;
+powerCables.push({ id: pc-${Date.now()}, devInst: pendingPort.devInst, psuId: pendingPort.psuId, pduId, outletIdx });
+pendingPort = null; renderPDUOutlets(); renderRack(); renderCableList(); updateStats();
+}
+function renderCableList() {
+const list = document.getElementById('cable-list');
+if (rackView === 'front') {
+list.innerHTML = dataCables.map(c => {
+const d1 = mountedDevices.find(d => d.instanceId === c.fromInst), d2 = mountedDevices.find(d => d.instanceId === c.toInst);
+return d1 && d2 ? <div class="flex justify-between bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800"><span class="truncate">[${c.type.toUpperCase()}] ${d1.hostname}:${c.fromPort} ↔ ${d2.hostname}:${c.toPort}</span><button onclick="dataCables=dataCables.filter(x=>x.id!=='${c.id}');renderRack();renderCableList();updateStats()" class="text-rose-400">×</button></div> : '';
+}).join('') || 'No data links.';
+} else {
+list.innerHTML = powerCables.map(p => {
+const d = mountedDevices.find(x => x.instanceId === p.devInst);
+return d ? <div class="flex justify-between bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800"><span class="truncate">[${p.pduId}] ${d.hostname}:${p.psuId} → #${p.outletIdx}</span><button onclick="powerCables=powerCables.filter(x=>x.id!=='${p.id}');renderPDUOutlets();renderRack();renderCableList();updateStats()" class="text-rose-400">×</button></div> : '';
+}).join('') || 'No power cords.';
+}
+}
+function drawCables() {
+const svg = document.getElementById('cable-svg'), wrap = document.getElementById('rack-wrapper').getBoundingClientRect();
+let paths = '';
+if (rackView === 'front') {
+const cols = { cat6a: '#3b82f6', om4: '#22d3ee', dac: '#f59e0b' };
+dataCables.forEach((c, idx) => {
+const e1 = document.getElementById(port-${c.fromInst}-${c.fromPort.replace(/\//g, '-')});
+const e2 = document.getElementById(port-${c.toInst}-${c.toPort.replace(/\//g, '-')});
+if (!e1 || !e2) return;
+const r1 = e1.getBoundingClientRect(), r2 = e2.getBoundingClientRect();
+const x1 = r1.left - wrap.left + r1.width / 2, y1 = r1.top - wrap.top + r1.height / 2;
+const x2 = r2.left - wrap.left + r2.width / 2, y2 = r2.top - wrap.top + r2.height / 2;
+const cx = Math.max(x1, x2) + 34 + (idx % 6) * 5;
+paths += <path d="M ${x1} ${y1} C ${cx} ${y1 + 16}, ${cx} ${y2 + 16}, ${x2} ${y2}" fill="none" stroke="${cols[c.type]}" stroke-width="2.5"/>;
+});
+} else {
+powerCables.forEach((p, idx) => {
+const e1 = document.getElementById(psu-${p.devInst}-${p.psuId}), e2 = document.getElementById(pdu-${p.pduId}-${p.outletIdx});
+if (!e1 || !e2) return;
+const r1 = e1.getBoundingClientRect(), r2 = e2.getBoundingClientRect();
+const x1 = r1.left - wrap.left + r1.width / 2, y1 = r1.top - wrap.top + r1.height / 2;
+const x2 = r2.left - wrap.left + r2.width / 2, y2 = r2.top - wrap.top + r2.height / 2;
+paths += <path d="M ${x1} ${y1} Q ${(x1 + x2) / 2} ${Math.max(y1, y2) + 22 + (idx % 4) * 5}, ${x2} ${y2}" fill="none" stroke="${p.pduId === 'PDU-A' ? '#f43f5e' : '#eab308'}" stroke-width="3"/>;
+});
+}
+svg.innerHTML = paths;
+}
+function loadSelectedPreset() {
+const val = document.getElementById('preset-select').value;
+if (!val) return;
+resetAll(); document.getElementById('preset-select').value = val;
+if (val === 'enterprise') {
+mountDevice('ups', 1, 'APC-UPS-A'); mountDevice('ups', 3, 'APC-UPS-B');
+const sw1 = mountDevice('access_sw', 18, 'SW-ACCESS-01'), pp1 = mountDevice('patch', 19, 'PP-FLR1-01');
+const c1 = mountDevice('core_sw', 34, 'SW-CORE-01'), c2 = mountDevice('core_sw', 35, 'SW-CORE-02');
+const fw = mountDevice('firewall', 38, 'FW-EDGE-01'); mountDevice('fiber_pp', 41, 'OM4-BACKBONE');
+dataCables.push({ id: 'c1', fromInst: pp1.instanceId, fromPort: 'P1', toInst: sw1.instanceId, toPort: 'Gi1/0/1', type: 'cat6a' }, { id: 'c2', fromInst: sw1.instanceId, fromPort: 'Te1/1/1', toInst: c1.instanceId, toPort: 'Te1/0/1', type: 'om4' }, { id: 'c3', fromInst: c1.instanceId, fromPort: 'Te1/0/5', toInst: c2.instanceId, toPort: 'Te1/0/5', type: 'dac' }, { id: 'c4', fromInst: c1.instanceId, fromPort: 'Te1/0/6', toInst: fw.instanceId, toPort: 'Eth1/3', type: 'dac' });
+openCLI(sw1.instanceId);
+} else if (val === 'sme') {
+mountDevice('ups', 1, 'SME-UPS-01');
+const sw1 = mountDevice('access_sw', 10, 'SME-SW-01'), pp1 = mountDevice('patch', 11, 'SME-PP-01'), fw = mountDevice('firewall', 14, 'SME-NGFW-01');
+sw1.interfaces['Gi1/0/5'].vlan = '20';
+dataCables.push({ id: 's1', fromInst: pp1.instanceId, fromPort: 'P5', toInst: sw1.instanceId, toPort: 'Gi1/0/5', type: 'cat6a' }, { id: 's2', fromInst: sw1.instanceId, fromPort: 'Te1/1/1', toInst: fw.instanceId, toPort: 'Eth1/3', type: 'dac' });
+openCLI(sw1.instanceId);
+} else if (val === 'campus') {
+mountDevice('ups', 1, 'CAMPUS-UPS-A'); mountDevice('ups', 3, 'CAMPUS-UPS-B');
+const dist = mountDevice('access_sw', 24, 'BLDGA-DIST-01'), core = mountDevice('core_sw', 35, 'CAMPUS-CORE-01'), os2 = mountDevice('fiber_pp', 40, 'OS2-RING-LIU');
+dataCables.push({ id: 'm1', fromInst: dist.instanceId, fromPort: 'Te1/1/1', toInst: core.instanceId, toPort: 'Te1/0/1', type: 'om4' }, { id: 'm2', fromInst: core.instanceId, fromPort: 'Te1/0/2', toInst: os2.instanceId, toPort: 'LC-1', type: 'om4' });
+openCLI(core.instanceId);
+} else if (val === 'hospital') {
+mountDevice('ups', 1, 'MED-GRID-A'); mountDevice('ups', 3, 'MED-GRID-B');
+const iomt = mountDevice('access_sw', 20, 'SW-IOMT-VRF'), pp = mountDevice('patch', 21, 'PP-RADIOLOGY'), core = mountDevice('core_sw', 36, 'HOSP-CORE-01');
+iomt.interfaces['Gi1/0/1'].vlan = '70';
+dataCables.push({ id: 'h1', fromInst: pp.instanceId, fromPort: 'P1', toInst: iomt.instanceId, toPort: 'Gi1/0/1', type: 'cat6a' }, { id: 'h2', fromInst: iomt.instanceId, fromPort: 'Te1/1/1', toInst: core.instanceId, toPort: 'Te1/0/1', type: 'om4' });
+openCLI(iomt.instanceId);
+}
+renderPDUOutlets(); renderRack(); renderCableList(); updateStats();
+}
+function validateRackBuild() {
+const { draw, capacity } = calculatePower();
+const upsOk = mountedDevices.some(d => d.catalogType === 'ups' && d.startU <= 6);
+document.getElementById('feedback-content').innerHTML = <div class="font-bold text-sky-400">Rack Audit Report</div> <div>${upsOk ? '✅ Center of gravity safe (UPS at U1–U6)' : '❌ Missing bottom-mounted UPS (U1–U6)'}</div> <div>${draw <= capacity ?✅ Power safe: ${draw}W / ${capacity}W:❌ Power overload: ${draw}W > ${capacity}W}</div> <div>✅ Active Data Links: ${dataCables.length} | Power Feeds: ${powerCables.length}</div>;
+}
+function injectPBQFault() {
+if (!mountedDevices.some(d => CATALOG.find(c => c.type === d.catalogType).hasCLI)) { document.getElementById('preset-select').value = 'enterprise'; loadSelectedPreset(); }
+const sw = mountedDevices.find(d => CATALOG.find(c => c.type === d.catalogType).hasCLI);
+const targetIf = Object.keys(sw.interfaces).find(k => k.startsWith('Te')) || Object.keys(sw.interfaces)[0];
+sw.interfaces[targetIf].adminUp = false;
+activeFault = { instanceId: sw.instanceId, interface: targetIf, hostname: sw.hostname };
+document.getElementById('fault-badge').classList.remove('hidden');
+document.getElementById('feedback-content').innerHTML = <p class="text-rose-400 font-bold">PBQ TICKET: Uplink ${targetIf} down on ${sw.hostname}</p><p>Use CLI (<code>enable</code> → <code>conf t</code> → <code>int ${targetIf}</code> → <code>no shutdown</code>) to restore service.</p>;
+renderRack(); openCLI(sw.instanceId);
+}
+function exportRunbookCSV() {
+let csv = 'Section,Source_Device,Source_Port,Target_Device,Target_Port,Media_Type\n';
+dataCables.forEach(c => {
+const d1 = mountedDevices.find(d => d.instanceId === c.fromInst), d2 = mountedDevices.find(d => d.instanceId === c.toInst);
+if (d1 && d2) csv += DATA,${d1.hostname},${c.fromPort},${d2.hostname},${c.toPort},${c.type.toUpperCase()}\n;
+});
+powerCables.forEach(p => {
+const d = mountedDevices.find(x => x.instanceId === p.devInst);
+if (d) csv += POWER,${d.hostname},${p.psuId},${p.pduId},Outlet-${p.outletIdx},IEC-C14\n;
+});
+const blob = new Blob([csv], { type: 'text/csv' });
+const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'NOVA-Rack-Runbook.csv'; a.click();
+}
+function openCLI(id) {
+const dev = mountedDevices.find(d => d.instanceId === id); if (!dev) return;
+activeCLIInstanceId = id; cliMode = 'user'; cliActiveIf = null;
+document.getElementById('cli-device-title').textContent = ${dev.hostname} (Console);
+const inp = document.getElementById('cli-input'); inp.disabled = false; inp.focus();
+updateCLIPrompt();
+}
+function updateCLIPrompt() {
+const dev = mountedDevices.find(d => d.instanceId === activeCLIInstanceId); if (!dev) return;
+const m = { user: ${dev.hostname}>, priv: ${dev.hostname}#, config: ${dev.hostname}(config)#, if: ${dev.hostname}(config-if)# };
+document.getElementById('cli-prompt').textContent = m[cliMode];
+}
+function appendCLI(t, cls = 'text-emerald-400') {
+const out = document.getElementById('cli-output'), pre = document.createElement('pre');
+pre.className = whitespace-pre-wrap font-mono text-xs ${cls}; pre.textContent = t;
+out.appendChild(pre); out.scrollTop = out.scrollHeight;
+}
+function handleCLISubmit(e) {
+e.preventDefault();
+const inp = document.getElementById('cli-input'), raw = inp.value.trim(), cmd = raw.toLowerCase(); inp.value = '';
+const dev = mountedDevices.find(d => d.instanceId === activeCLIInstanceId); if (!dev || !cmd) return;
+appendCLI(${document.getElementById('cli-prompt').textContent} ${raw}, 'text-slate-200');
+if (cmd === '?' || cmd === 'help') { appendCLI('Commands: enable | conf t | int  | shutdown | no shutdown | switchport access vlan  | show ip int br | show vlan br | show cdp nei | exit', 'text-sky-300'); return; }
+if (cmd === 'enable' || cmd === 'en') { cliMode = 'priv'; updateCLIPrompt(); return; }
+if ((cmd === 'configure terminal' || cmd === 'conf t') && cliMode === 'priv') { cliMode = 'config'; updateCLIPrompt(); return; }
+if (cmd === 'exit' || cmd === 'end') { cliMode = cmd === 'end' ? 'priv' : (cliMode === 'if' ? 'config' : 'priv'); cliActiveIf = null; updateCLIPrompt(); return; }
+if ((cliMode === 'config' || cliMode === 'if') && (cmd.startsWith('int ') || cmd.startsWith('interface '))) {
+const key = Object.keys(dev.interfaces).find(k => k.toLowerCase() === (raw.split(/\s+/)[1] || '').toLowerCase());
+if (key) { cliActiveIf = key; cliMode = 'if'; updateCLIPrompt(); } else appendCLI('% Invalid interface', 'text-rose-400');
+return;
+}
+if (cliMode === 'if' && cliActiveIf) {
+if (cmd === 'shutdown' || cmd === 'shut') { dev.interfaces[cliActiveIf].adminUp = false; renderRack(); return; }
+if (cmd === 'no shutdown' || cmd === 'no shut') {
+dev.interfaces[cliActiveIf].adminUp = true; renderRack();
+if (activeFault?.instanceId === dev.instanceId && activeFault?.interface === cliActiveIf) {
+activeFault = null; document.getElementById('fault-badge').classList.add('hidden');
+document.getElementById('feedback-content').innerHTML = '✅ PBQ Fault Resolved!';
+}
+return;
+}
+if (cmd.startsWith('switchport access vlan ')) { dev.interfaces[cliActiveIf].vlan = cmd.split(/\s+/)[3]; renderRack(); return; }
+}
+if (cmd === 'show ip interface brief' || cmd === 'sh ip int br') {
+let out = 'Interface         Status                Protocol\n';
+Object.entries(dev.interfaces).forEach(([k, s]) => {
+const plugged = dataCables.some(c => (c.fromInst === dev.instanceId && c.fromPort === k) || (c.toInst === dev.instanceId && c.toPort === k));
+out += ${k.padEnd(18)}${(!s.adminUp ? 'administratively down' : plugged ? 'up' : 'down').padEnd(22)}${s.adminUp && plugged ? 'up' : 'down'}\n;
+});
+appendCLI(out); return;
+}
+if (cmd === 'show vlan brief' || cmd === 'sh vlan br') {
+let out = 'Port         VLAN\n';
+Object.entries(dev.interfaces).forEach(([k, s]) => out += ${k.padEnd(13)}${s.vlan}\n);
+appendCLI(out); return;
+}
+if (cmd === 'show cdp neighbors' || cmd === 'sh cdp nei') {
+let out = 'Neighbor         Local Port   Remote Port\n';
+dataCables.forEach(c => {
+if (c.fromInst === dev.instanceId || c.toInst === dev.instanceId) {
+const lp = c.fromInst === dev.instanceId ? c.fromPort : c.toPort, rp = c.fromInst === dev.instanceId ? c.toPort : c.fromPort;
+const rd = mountedDevices.find(d => d.instanceId === (c.fromInst === dev.instanceId ? c.toInst : c.fromInst));
+if (rd && dev.interfaces[lp]?.adminUp) out += ${rd.hostname.padEnd(17)}${lp.padEnd(13)}${rp}\n;
+}
+});
+appendCLI(out); return;
+}
+appendCLI(% Unrecognized command (${cmd}), 'text-rose-400');
+}
+function calculatePower() {
+let draw = 0, capacity = 0;
+mountedDevices.forEach(d => { const w = CATALOG.find(c => c.type === d.catalogType).watts; if (w < 0) capacity += Math.abs(w); else draw += w; });
+return { draw, capacity };
+}
+function updateStats() {
+const { draw, capacity } = calculatePower();
+document.getElementById('power-stats').textContent = Load: ${draw}W / Cap: ${capacity}W | Data: ${dataCables.length} | Power: ${powerCables.length};
+}
+function resetAll() {
+mountedDevices = []; dataCables = []; powerCables = []; pendingPort = null; activeFault = null; instanceCounter = 1;
+document.getElementById('preset-select').value = ''; document.getElementById('fault-badge').classList.add('hidden');
+renderPDUOutlets(); renderRack(); renderCableList(); updateStats();
+}
+init();

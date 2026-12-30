@@ -1,6 +1,6 @@
-<div align="center">
+﻿<div align="center">
 
-# 🌐 NOVA Network Engineering Academy
+# ðŸŒ NOVA Network Engineering Academy
 ### Hands-On Enterprise Infrastructure, Interactive 42U Rack Simulation & Certification Lab Platform
 
 [![Cisco CCNA 200-301](https://shields.io)](./10-CERTIFICATION-ACADEMY/CISCO-CCNA-200-301)
@@ -15,7 +15,7 @@
 
 ---
 
-## 📖 Overview
+## ðŸ“– Overview
 
 **NOVA Network Engineering Academy** is an end-to-end network engineering laboratory, interactive hardware simulator, and enterprise architecture knowledge base. Built from the perspective of a **Network Infrastructure Specialist**, it bridges the gap between certification theory (**Cisco CCNA 200-301** & **CompTIA Network+ N10-009**) and real-world physical and logical deployments.
 
@@ -23,22 +23,22 @@ Rather than relying purely on abstract diagrams, NOVA emphasizes **physical rack
 
 ---
 
-## 🚀 Core Platform Pillars
+## ðŸš€ Core Platform Pillars
 
-* **🖥️ Interactive 42U Rack & Cisco IOS CLI Simulator (`05-NETWORK-SIMULATOR`)**  
-  Browser-based front/rear rack elevation builder with drag-and-drop hardware mounting, SVG Bézier patch cabling (Cat6A, OM4 Fiber, 10G DAC, A/B Power), thermal/weight engineering audits, and a live CLI console.
-* **🏢 10 Real-World Enterprise & SME Deployment Blueprints (`08-ENTERPRISE-SCENARIOS`)**  
-  Full greenfield designs covering concept, Bill of Materials (BoM), IP/VLAN/VRF schemes, Point-to-Point links, and CLI/GUI configurations—from 45-user cloud-first SMEs without Active Directory to 500-user HQs, multi-building campuses, and HIPAA-grade hospitals.
-* **🔌 Physical Layer & Cable Termination Labs (`06-CABLE-TERMINATION-LABS`)**  
+* **ðŸ–¥ï¸ Interactive 42U Rack & Cisco IOS CLI Simulator (`05-NETWORK-SIMULATOR`)**  
+  Browser-based front/rear rack elevation builder with drag-and-drop hardware mounting, SVG BÃ©zier patch cabling (Cat6A, OM4 Fiber, 10G DAC, A/B Power), thermal/weight engineering audits, and a live CLI console.
+* **ðŸ¢ 10 Real-World Enterprise & SME Deployment Blueprints (`08-ENTERPRISE-SCENARIOS`)**  
+  Full greenfield designs covering concept, Bill of Materials (BoM), IP/VLAN/VRF schemes, Point-to-Point links, and CLI/GUI configurationsâ€”from 45-user cloud-first SMEs without Active Directory to 500-user HQs, multi-building campuses, and HIPAA-grade hospitals.
+* **ðŸ”Œ Physical Layer & Cable Termination Labs (`06-CABLE-TERMINATION-LABS`)**  
   Hands-on TIA-568A/B pinout verification, patch panel punch-down discipline, SFP/SFP+ transceiver matching, and PoE/PoE+/UPOE power budgeting.
-* **🖨️ Enterprise Print Engineering & Cloud Print Security (`09-PRINTER-ENGINEERING`)**  
+* **ðŸ–¨ï¸ Enterprise Print Engineering & Cloud Print Security (`09-PRINTER-ENGINEERING`)**  
   Deployment architectures for workgroup laser printers, A3 MFPs, thermal/wide-format plotters, VLAN isolation, mDNS reflection, and serverless cloud printing (Universal Print, Printix, IPPS/AirPrint).
-* **🎓 Certification & PBQ Assessment Engine (`10-CERTIFICATION-ACADEMY` & `13-ASSESSMENT-ENGINE`)**  
+* **ðŸŽ“ Certification & PBQ Assessment Engine (`10-CERTIFICATION-ACADEMY` & `13-ASSESSMENT-ENGINE`)**  
   Domain-mapped study labs, MCQs, and timed PBQ fault-injection tickets modeled after CompTIA Network+ N10-009 and Cisco CCNA 200-301 v1.1.
 
 ---
 
-## 🗂️ Repository Architecture
+## ðŸ—‚ï¸ Repository Architecture
 
 | Module | Directory | Description |
 | :--- | :--- | :--- |
@@ -63,7 +63,7 @@ Rather than relying purely on abstract diagrams, NOVA emphasizes **physical rack
 
 ---
 
-## 🛠️ Quick Start: Launch the 42U Rack & CLI Simulator
+## ðŸ› ï¸ Quick Start: Launch the 42U Rack & CLI Simulator
 
 You can run the interactive simulator locally with zero dependencies:
 
@@ -77,9 +77,9 @@ You can run the interactive simulator locally with zero dependencies:
 
 ---
 
-## 👨‍💻 Author & Maintainer
+## ðŸ‘¨â€ðŸ’» Author & Maintainer
 
 **Patrick Kwakye**  
 IT Support Specialist & Cybersecurity Practitioner focused on securing systems, hardening enterprise networks, and building practical engineering tools.  
 * GitHub: [@patrickkwakye](https://github.com)
-* Related Projects: [Windows-Endpoint-Triage](https://github.com) • [NOVARIS-ENTERPRISE](https://github.com)
+* Related Projects: [Windows-Endpoint-Triage](https://github.com) â€¢ [NOVARIS-ENTERPRISE](https://github.com)
